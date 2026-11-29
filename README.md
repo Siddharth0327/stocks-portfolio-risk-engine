@@ -13,12 +13,29 @@ Daily risk metrics for a portfolio of NSE stocks.
 | Module | Purpose | Status |
 |---|---|---|
 | `data.py` | Load and validate prices | done |
-| `returns.py` | Asset and portfolio returns | to implement |
-| `metrics.py` | Volatility, drawdown | to implement |
-| `var.py` | Historical and parametric VaR, CVaR | to implement |
-| `backtest.py` | Rolling VaR, breaches, Kupiec test | to implement |
+| `returns.py` | Asset and portfolio returns | done |
+| `metrics.py` | Volatility, drawdown | done |
+| `var.py` | Historical and parametric VaR, CVaR | done |
+| `backtest.py` | Rolling VaR, breaches, Kupiec test | done |
+| `validation.py` | Shared input checks | done |
+| `report.py` | Command-line risk report | done |
 
-Implement in table order. Run one file at a time, e.g. `pytest tests/test_returns.py`.
+## Run a report
+
+    python -m risk_engine.report prices.csv weights.csv
+
+`prices.csv` has a `date` column plus one column per symbol. `weights.csv` has
+`symbol,weight` rows, with weights summing to 1. Options: `--confidence`, `--window`.
+
+To save NSE prices from Yahoo Finance in that format:
+
+    python -c "from risk_engine.data import load_yahoo; load_yahoo(['INFY.NS','TCS.NS'], '2022-01-01').rename_axis('date').to_csv('prices.csv')"
+
+## Assumptions
+
+- The portfolio is rebalanced to the target weights daily.
+- VaR and CVaR are 1-day figures, reported as positive loss fractions.
+- Kupiec tests only how often VaR is breached, not whether breaches cluster.
 
 ## Later
 
