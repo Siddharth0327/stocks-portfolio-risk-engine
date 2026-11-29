@@ -1,5 +1,7 @@
 # Stocks Portfolio Risk Engine
 
+> Design baseline: see the [architecture](docs/architecture.md), [technical design](docs/technical-design.md), and [design discussion](docs/design-discussion.md).
+
 Daily risk metrics for a portfolio of NSE stocks.
 
 ## Setup
