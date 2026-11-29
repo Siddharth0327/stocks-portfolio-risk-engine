@@ -109,7 +109,7 @@ Spark, Kafka, Airflow and a GPU are not needed for V1 at the proposed data scale
 
 The architecture is a proposed design, not an implemented system. The SQL table definitions and duplicate queued/running run constraints were described as having been tested separately in an earlier discussion, but the full system, systemd setup, source adapters, publication recovery and performance targets remain unverified. The first coding milestone is the data trial, not a larger model or infrastructure build.
 
-## Original supplied conversation (verbatim transcription)
+## Original supplied conversation (condensed record)
 
 The transcript below preserves the user/assistant discussion supplied for this export, including the early prototype context and architecture questions. Some conversational UI labels are retained as plain text.
 
