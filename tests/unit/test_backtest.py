@@ -3,7 +3,7 @@ import math
 import pandas as pd
 import pytest
 
-from risk_engine.backtest import count_breaches, kupiec_pvalue, rolling_var
+from risk_engine.calc.backtest import count_breaches, kupiec_pvalue, rolling_var
 
 
 def test_rolling_var_has_no_lookahead():
