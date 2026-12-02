@@ -50,7 +50,7 @@ storage, dashboard or API, Groww data source.
 |---|---|
 | 1. Source and bhavcopy data trial | not started (needs live network access) |
 | 2. Domain types, SQLite migrations, paths, manifests, run queue | done (offline-tested) |
-| 3. Source adapters and fixtures | next |
-| 4. Quality rules, comparisons, decisions | pending |
+| 3. Source adapters and fixtures | done on synthetic fixtures; real formats unverified |
+| 4. Quality rules, comparisons, decisions | rules, mismatch check, persistent decisions done; not yet wired to a runner |
 | 5. Calculations | prototype moved to `risk_engine/calc/`; not yet adapted |
 | 6-7. Runner, publishing, UI, deployment | pending |
