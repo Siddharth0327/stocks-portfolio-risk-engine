@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from risk_engine.var import historical_cvar, historical_var, parametric_var
+from risk_engine.calc.var import historical_cvar, historical_var, parametric_var
 
 # -0.10, -0.09, ..., 0.10 (21 points), so the 5% quantile is exactly -0.09
 R = pd.Series([i / 100 for i in range(-10, 11)])

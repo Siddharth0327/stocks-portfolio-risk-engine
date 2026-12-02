@@ -43,3 +43,14 @@ To save NSE prices from Yahoo Finance in that format:
 
 Correlation matrix and per-stock risk contribution, stress tests, Monte Carlo,
 storage, dashboard or API, Groww data source.
+
+## Build status (against docs/technical-design.md §16)
+
+| Milestone | Status |
+|---|---|
+| 1. Source and bhavcopy data trial | not started (needs live network access) |
+| 2. Domain types, SQLite migrations, paths, manifests, run queue | done (offline-tested) |
+| 3. Source adapters and fixtures | next |
+| 4. Quality rules, comparisons, decisions | pending |
+| 5. Calculations | prototype moved to `risk_engine/calc/`; not yet adapted |
+| 6-7. Runner, publishing, UI, deployment | pending |

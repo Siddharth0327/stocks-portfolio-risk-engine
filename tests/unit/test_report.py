@@ -22,7 +22,7 @@ def test_report_short_history(tmp_path, capsys):
 
 
 def test_missing_return_is_rejected():
-    from risk_engine.var import historical_var
+    from risk_engine.calc.var import historical_var
 
     with pytest.raises(ValueError):
         historical_var(pd.Series([0.01, float("nan")]))

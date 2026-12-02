@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "risk-engine"
 version = "0.1.0"
 requires-python = ">=3.10"
-dependencies = ["numpy", "pandas", "scipy"]
+dependencies = ["numpy", "pandas", "scipy", "pyarrow"]
 
 [project.optional-dependencies]
 yahoo = ["yfinance"]
@@ -14,3 +14,9 @@ dev = ["pytest"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"risk_engine.storage" = ["migrations/*.sql"]
