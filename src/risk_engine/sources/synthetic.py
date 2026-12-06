@@ -33,6 +33,7 @@ class SyntheticWorld:
         self.splits = splits or {}
         self.dividends = dividends or {}
         self.holidays = set(holidays)
+        self.shocks: dict[str, list[tuple[str, float]]] = {}  # permanent price-level jumps (set before first use)
         days = pd.bdate_range(start, "2030-12-31")
         self.all_sessions = [d.strftime("%Y-%m-%d") for d in days if d.strftime("%Y-%m-%d") not in self.holidays]
         self._cache: dict[str, pd.Series] = {}
@@ -59,6 +60,8 @@ class SyntheticWorld:
             path = pd.Series(s0 * np.exp(np.cumsum(ret)), index=self.all_sessions)
             for ex, ratio in self.splits.get(sym, []):
                 path[path.index >= ex] = path[path.index >= ex] / ratio
+            for day, factor in self.shocks.get(sym, []):
+                path[path.index >= day] = path[path.index >= day] * factor
             self._cache[sym] = path
         return self._cache[sym]
 

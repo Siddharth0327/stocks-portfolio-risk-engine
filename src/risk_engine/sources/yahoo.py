@@ -23,7 +23,14 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from ..domain.errors import NotYetAvailable, PermanentSource, RateLimited, SchemaChanged, Transient
+from ..domain.errors import (
+    NotYetAvailable,
+    PermanentSource,
+    RateLimited,
+    SchemaChanged,
+    SourceError,
+    Transient,
+)
 from ..domain.types import Capability, FetchRequest, ParsedData, RawArtifact
 from ..storage.raw import RawStore
 
@@ -109,7 +116,7 @@ class YahooAdapter:
         try:
             frame = self._download(request.symbols, request.start, end_excl)
             long = to_long(frame, request.symbols)
-        except (RateLimited, SchemaChanged, Transient, NotYetAvailable, PermanentSource):
+        except SourceError:  # already typed (including AuthRequired): pass through untouched
             raise
         except Exception as err:  # noqa: BLE001 - classified into typed errors
             raise _classify(err) from err

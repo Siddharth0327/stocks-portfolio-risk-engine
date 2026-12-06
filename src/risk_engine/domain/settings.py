@@ -23,6 +23,8 @@ class Settings(BaseModel):
     rounding_tolerance: float = Field(1e-4, ge=0, lt=0.01)
     stale_price_sessions: int = Field(5, ge=2)
     revision_overlap_sessions: int = Field(10, ge=2)
+    reference_lookback_sessions: int = Field(5, ge=1, le=60)
+    auto_holiday_age_sessions: int = Field(10, ge=1)
     history_start: str = "2016-01-01"
     schedule_time: str = "20:00"
     timezone: str = "Asia/Kolkata"
