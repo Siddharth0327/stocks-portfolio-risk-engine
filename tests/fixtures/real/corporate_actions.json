@@ -1,0 +1,14 @@
+{
+  "_note": "Corporate actions for the data-trial stocks as announced by the companies on NSE. 'factor' is how many new shares one old share became (as-traded price divides by it). Status 'announced' = taken from the public announcement, not yet confirmed against NSE bhavcopy closes; flip to 'bhavcopy_confirmed' once tests/fixtures/real/nse_bhavcopy holds the files around ex_date.",
+  "actions": [
+    {"symbol": "TATASTEEL", "ex_date": "2022-07-28", "kind": "split", "detail": "face value 10 -> 1", "factor": 10, "status": "announced"},
+    {"symbol": "NESTLEIND", "ex_date": "2024-01-05", "kind": "split", "detail": "face value 10 -> 1", "factor": 10, "status": "announced"},
+    {"symbol": "RELIANCE", "ex_date": "2024-10-28", "kind": "bonus", "detail": "1:1 bonus", "factor": 2, "status": "announced"},
+    {"symbol": "BAJFINANCE", "ex_date": "2025-06-16", "kind": "split+bonus", "detail": "face value 2 -> 1 split and 4:1 bonus on the same ex-date", "factor": 10, "status": "announced"},
+    {"symbol": "NESTLEIND", "ex_date": "2025-08-08", "kind": "bonus", "detail": "1:1 bonus", "factor": 2, "status": "announced"},
+    {"symbol": "HDFCBANK", "ex_date": "2025-08-26", "kind": "bonus", "detail": "1:1 bonus", "factor": 2, "status": "announced"}
+  ],
+  "symbol_changes": [
+    {"old": "ZOMATO", "new": "ETERNAL", "approx_date": "2025-04", "status": "announced; exact effective date to confirm from NSE circular"}
+  ]
+}
