@@ -33,9 +33,7 @@ from ..domain.types import PRIMARY_SOURCE, REFERENCE_SOURCE, FetchRequest, Outco
 from ..quality import CheckContext, finding_to_dict, gate, resolve, run_rules
 from ..sources.base import RetryPolicy, call_with_retries
 from ..sources.bhavcopy import BhavcopyAdapter
-from ..storage import DatasetStore, DataDir, RawStore, audit, tx, utcnow
-from ..storage import repo
-from ..storage.datasets import TABLES, write_result_table
+from ..storage import DataDir, DatasetStore, RawStore, audit, repo, tx, utcnow
 from ..storage.fsutil import read_json, write_json_atomic
 from .calendar import TradingCalendar, load_calendar
 from .compute import compute_portfolio, effective_calendar, result_body
@@ -462,6 +460,12 @@ def stage_verify(env: Env, st: RunCtx) -> dict:
 
 
 # ---- stage: publish -----------------------------------------------------------------
+def _newer_published(env: Env, portfolio_id: int, as_of: str) -> bool:
+    return env.conn.execute(
+        "SELECT 1 FROM current_publication c JOIN publications p USING(publication_id) JOIN runs r ON r.run_id=p.run_id "
+        "WHERE c.portfolio_id=? AND r.as_of_date > ?", (portfolio_id, as_of)).fetchone() is not None
+
+
 def stage_publish(env: Env, st: RunCtx) -> dict:
     dv = st.candidate["manifest"]["data_version"]
     open_issues = [r for r in st.resolved if r.status in ("blocked", "unresolved")]
@@ -482,14 +486,11 @@ def stage_publish(env: Env, st: RunCtx) -> dict:
             row = env.conn.execute("SELECT holdings_version, auto_publish FROM portfolios WHERE portfolio_id=?",
                                    (pid,)).fetchone()
             state, detail = out["state"], {"reasons": out["reasons"], "result_file": st.result_files.get(pid)}
-            newer = env.conn.execute(
-                "SELECT 1 FROM current_publication c JOIN publications p USING(publication_id) "
-                "JOIN runs r ON r.run_id=p.run_id WHERE c.portfolio_id=? AND r.as_of_date > ?",
-                (pid, st.as_of)).fetchone()
             if row is None or int(row["holdings_version"]) != snap["version"]:
                 state = OutcomeState.SUPERSEDED  # holdings edited while the run was working
-            elif newer is not None and state == OutcomeState.PASSED:
-                state = OutcomeState.SUPERSEDED  # a later session is already published: never step back in time
+            elif state == OutcomeState.PASSED and _newer_published(env, pid, st.as_of):
+                state = OutcomeState.SUPERSEDED  # never replace a newer published result with an older one
+                detail["reasons"] = [{"rule": "newer_result_published", "reason": "a more recent result is already published"}]
             elif state == OutcomeState.PASSED and st.mode == "normal" and row["auto_publish"] \
                     and not st.settings.manual_approval:
                 cur = env.conn.execute(

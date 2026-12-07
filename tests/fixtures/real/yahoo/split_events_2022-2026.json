@@ -1,0 +1,5 @@
+{
+  "_note": "events.splits copied from Yahoo v8 chart API, interval=3mo, period 2022-01-01..2026-12-07, fetched 2026-12-07. Keys are bar starts; 'date' is the event's ex-date timestamp.",
+  "NESTLEIND.NS": {"1704047400":{"date":1704426300,"numerator":10.0,"denominator":1.0,"splitRatio":"10:1"},"1751308200":{"date":1754624700,"numerator":2.0,"denominator":1.0,"splitRatio":"2:1"}},
+  "BAJFINANCE.NS": {"1743445800":{"date":1750045500,"numerator":2.0,"denominator":1.0,"splitRatio":"2:1"}}
+}

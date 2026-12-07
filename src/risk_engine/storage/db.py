@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from importlib import resources
 from pathlib import Path
-from typing import Iterator
 
 BUSY_TIMEOUT_MS = 10_000
 
@@ -73,7 +73,7 @@ def migrate(conn: sqlite3.Connection, backup_dir: Path | None = None) -> int:
     if pending and current > 0 and backup_dir is not None:
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         backup_db(conn, backup_dir / f"control-pre-migration-v{current}-{stamp}.db")
-    for number, name, sql in pending:
+    for number, _name, sql in pending:
         try:
             conn.executescript(f"BEGIN IMMEDIATE;\n{sql}\nPRAGMA user_version={number};\nCOMMIT;")
         except BaseException:
