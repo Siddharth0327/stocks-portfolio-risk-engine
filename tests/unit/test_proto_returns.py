@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from risk_engine.returns import portfolio_returns, simple_returns
+from risk_engine.calc.fixed_weights import portfolio_returns, simple_returns
 
 
 def test_simple_returns():

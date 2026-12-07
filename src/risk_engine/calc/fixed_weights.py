@@ -1,3 +1,4 @@
+"""Fixed-weight portfolio returns (CSV report and simple what-ifs): rebalanced to target weights daily."""
 import numpy as np
 import pandas as pd
 

@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from risk_engine.report import main
+from risk_engine.cli.report import main
 
 PRICES = "date,A,B\n2026-01-01,100,50\n2026-01-02,110,49\n2026-01-05,99,51\n2026-01-06,101,50\n"
 
@@ -22,7 +22,7 @@ def test_report_short_history(tmp_path, capsys):
 
 
 def test_missing_return_is_rejected():
-    from risk_engine.var import historical_var
+    from risk_engine.calc.var import historical_var
 
     with pytest.raises(ValueError):
         historical_var(pd.Series([0.01, float("nan")]))
