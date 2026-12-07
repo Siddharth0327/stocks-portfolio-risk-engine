@@ -460,6 +460,12 @@ def stage_verify(env: Env, st: RunCtx) -> dict:
 
 
 # ---- stage: publish -----------------------------------------------------------------
+def _newer_published(env: Env, portfolio_id: int, as_of: str) -> bool:
+    return env.conn.execute(
+        "SELECT 1 FROM current_publication c JOIN publications p USING(publication_id) JOIN runs r ON r.run_id=p.run_id "
+        "WHERE c.portfolio_id=? AND r.as_of_date > ?", (portfolio_id, as_of)).fetchone() is not None
+
+
 def stage_publish(env: Env, st: RunCtx) -> dict:
     dv = st.candidate["manifest"]["data_version"]
     open_issues = [r for r in st.resolved if r.status in ("blocked", "unresolved")]
@@ -482,6 +488,9 @@ def stage_publish(env: Env, st: RunCtx) -> dict:
             state, detail = out["state"], {"reasons": out["reasons"], "result_file": st.result_files.get(pid)}
             if row is None or int(row["holdings_version"]) != snap["version"]:
                 state = OutcomeState.SUPERSEDED  # holdings edited while the run was working
+            elif state == OutcomeState.PASSED and _newer_published(env, pid, st.as_of):
+                state = OutcomeState.SUPERSEDED  # never replace a newer published result with an older one
+                detail["reasons"] = [{"rule": "newer_result_published", "reason": "a more recent result is already published"}]
             elif state == OutcomeState.PASSED and st.mode == "normal" and row["auto_publish"] \
                     and not st.settings.manual_approval:
                 cur = env.conn.execute(
