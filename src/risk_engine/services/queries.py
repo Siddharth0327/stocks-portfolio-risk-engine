@@ -123,3 +123,21 @@ def health(conn: sqlite3.Connection, data_dir: DataDir, now: datetime | None = N
             "running": dict(running) if running else None, "queued": int(queued),
             "worker_alive": not lock_free, "accepted_data_version": repo.accepted_version(conn),
             "settings_version": repo.get_settings(conn)[0]}
+
+
+def instrument_symbols(conn: sqlite3.Connection) -> dict[int, str]:
+    """instrument_id -> canonical symbol, for labelling result weights."""
+    return {int(r["instrument_id"]): r["canonical_symbol"]
+            for r in conn.execute("SELECT instrument_id, canonical_symbol FROM instruments")}
+
+
+def active_run(conn: sqlite3.Connection) -> dict | None:
+    """The running run, else the oldest queued one."""
+    row = conn.execute("SELECT * FROM runs WHERE state IN ('running','queued') "
+                       "ORDER BY state='running' DESC, created_at LIMIT 1").fetchone()
+    return dict(row) if row else None
+
+
+def settings(conn: sqlite3.Connection) -> tuple[int, dict]:
+    version, s = repo.get_settings(conn)
+    return version, s.model_dump()
