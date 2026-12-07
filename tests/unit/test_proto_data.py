@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from risk_engine.data import load_csv
+from risk_engine.cli.report import load_csv
 
 
 def test_load_csv_sorts_by_date(tmp_path):

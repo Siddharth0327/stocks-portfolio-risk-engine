@@ -1,13 +1,37 @@
-"""Run a risk report:  python -m risk_engine.report prices.csv weights.csv"""
+"""Developer tool: a quick risk report from CSV files, outside the pipeline.
+
+    risk-report prices.csv weights.csv
+
+Uses fixed target weights rebalanced daily. The pipeline, not this tool, is the
+source of published results.
+"""
 import argparse
 
 import pandas as pd
 
-from .backtest import count_breaches, kupiec_pvalue, rolling_var
-from .data import load_csv
-from .metrics import annualized_volatility, max_drawdown
-from .returns import portfolio_returns, simple_returns
-from .var import historical_cvar, historical_var, parametric_var
+from ..calc.coverage import count_breaches, kupiec_pvalue, rolling_var
+from ..calc.fixed_weights import portfolio_returns, simple_returns
+from ..calc.metrics import annualized_volatility, max_drawdown
+from ..calc.var import historical_cvar, historical_var, parametric_var
+
+
+def validate_prices(prices: pd.DataFrame) -> pd.DataFrame:
+    """Sort by date and reject bad data. Gaps are never silently filled."""
+    if prices.empty:
+        raise ValueError("no price data")
+    if prices.index.has_duplicates:
+        raise ValueError("duplicate dates")
+    if prices.isna().any().any():
+        bad = list(prices.columns[prices.isna().any()])
+        raise ValueError(f"missing prices for: {bad}")
+    if (prices <= 0).any().any():
+        raise ValueError("prices must be positive")
+    return prices.sort_index()
+
+
+def load_csv(path: str) -> pd.DataFrame:
+    """CSV with a 'date' column plus one column per symbol."""
+    return validate_prices(pd.read_csv(path, parse_dates=["date"], index_col="date"))
 
 
 def load_weights(path: str) -> pd.Series:

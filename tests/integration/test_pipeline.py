@@ -11,7 +11,7 @@ from risk_engine.pipeline import runner as runner_mod
 from risk_engine.services import commands, queries
 from risk_engine.sources.synthetic import SyntheticWorld
 from risk_engine.storage import DataDir, DatasetStore, open_db, repo
-from risk_engine.var import historical_var
+from risk_engine.calc.var import historical_var
 
 from conftest import SYMS, TODAY
 

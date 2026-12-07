@@ -13,7 +13,7 @@ import pandas as pd
 from scipy.special import xlogy
 from scipy.stats import chi2
 
-from ..backtest import count_breaches, kupiec_pvalue, rolling_var
+from .coverage import count_breaches, kupiec_pvalue, rolling_var
 from .volatility import ewma_variance
 
 MIN_BREACHES_FOR_INDEPENDENCE = 5

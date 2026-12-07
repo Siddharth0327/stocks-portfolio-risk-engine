@@ -3,7 +3,7 @@ import math
 import pandas as pd
 import pytest
 
-from risk_engine.metrics import annualized_volatility, max_drawdown
+from risk_engine.calc.metrics import annualized_volatility, max_drawdown
 
 
 def test_annualized_volatility():

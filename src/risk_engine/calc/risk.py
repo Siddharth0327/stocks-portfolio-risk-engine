@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from ..var import historical_cvar, historical_var, parametric_var
+from .var import historical_cvar, historical_var, parametric_var
 from .volatility import ewma_variance
 
 
