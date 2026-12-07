@@ -482,8 +482,14 @@ def stage_publish(env: Env, st: RunCtx) -> dict:
             row = env.conn.execute("SELECT holdings_version, auto_publish FROM portfolios WHERE portfolio_id=?",
                                    (pid,)).fetchone()
             state, detail = out["state"], {"reasons": out["reasons"], "result_file": st.result_files.get(pid)}
+            newer = env.conn.execute(
+                "SELECT 1 FROM current_publication c JOIN publications p USING(publication_id) "
+                "JOIN runs r ON r.run_id=p.run_id WHERE c.portfolio_id=? AND r.as_of_date > ?",
+                (pid, st.as_of)).fetchone()
             if row is None or int(row["holdings_version"]) != snap["version"]:
                 state = OutcomeState.SUPERSEDED  # holdings edited while the run was working
+            elif newer is not None and state == OutcomeState.PASSED:
+                state = OutcomeState.SUPERSEDED  # a later session is already published: never step back in time
             elif state == OutcomeState.PASSED and st.mode == "normal" and row["auto_publish"] \
                     and not st.settings.manual_approval:
                 cur = env.conn.execute(

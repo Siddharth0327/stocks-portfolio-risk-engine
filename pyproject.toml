@@ -27,6 +27,9 @@ risk-enqueue = "risk_engine.cli.enqueue:main"
 risk-backup = "risk_engine.cli.backup:main"
 risk-ui = "risk_engine.cli.ui:main"
 risk-bench = "risk_engine.cli.bench:main"
+risk-portfolio = "risk_engine.cli.portfolio:main"
+risk-status = "risk_engine.cli.status:main"
+risk-report = "risk_engine.cli.report:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

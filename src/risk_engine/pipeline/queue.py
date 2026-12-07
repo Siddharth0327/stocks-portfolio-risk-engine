@@ -107,8 +107,10 @@ def due_scheduled(conn: sqlite3.Connection, data_dir: DataDir, now: datetime) ->
         target = cal.last_session_on_or_before(today)
     if not repo.list_portfolios(conn):
         return None
-    done = conn.execute("SELECT 1 FROM runs WHERE as_of_date=? AND mode='normal' AND state IN ('queued','running','completed')",
-                        (target,)).fetchone()
+    # a run for this session or a later one (e.g. a manual "run now") that is queued, running or done means
+    # nothing is due: catching up an older session after a newer one would only be superseded
+    done = conn.execute("SELECT 1 FROM runs WHERE mode='normal' AND as_of_date>=? AND state IN ('queued','running',"
+                        "'completed')", (target,)).fetchone()
     if done:
         return None
     fails = conn.execute("SELECT COUNT(*) c, MAX(finished_at) last FROM runs WHERE as_of_date=? AND mode='normal' "
