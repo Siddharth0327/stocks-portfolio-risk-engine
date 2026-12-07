@@ -10,9 +10,9 @@ from __future__ import annotations
 import fcntl
 import sqlite3
 import uuid
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from typing import Iterator
 from zoneinfo import ZoneInfo
 
 from ..domain.types import RunState

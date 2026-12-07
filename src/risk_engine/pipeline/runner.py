@@ -33,9 +33,7 @@ from ..domain.types import PRIMARY_SOURCE, REFERENCE_SOURCE, FetchRequest, Outco
 from ..quality import CheckContext, finding_to_dict, gate, resolve, run_rules
 from ..sources.base import RetryPolicy, call_with_retries
 from ..sources.bhavcopy import BhavcopyAdapter
-from ..storage import DatasetStore, DataDir, RawStore, audit, tx, utcnow
-from ..storage import repo
-from ..storage.datasets import TABLES, write_result_table
+from ..storage import DataDir, DatasetStore, RawStore, audit, repo, tx, utcnow
 from ..storage.fsutil import read_json, write_json_atomic
 from .calendar import TradingCalendar, load_calendar
 from .compute import compute_portfolio, effective_calendar, result_body
