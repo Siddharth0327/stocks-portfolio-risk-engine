@@ -1,7 +1,6 @@
 """Quality rules: each rule fires on a crafted case and stays quiet on clean data."""
 import numpy as np
 import pandas as pd
-import pytest
 
 from risk_engine.domain import Settings, Severity
 from risk_engine.pipeline.calendar import TradingCalendar

@@ -4,16 +4,15 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
+from conftest import SYMS, TODAY
 
+from risk_engine.calc.var import historical_var
 from risk_engine.domain import AuthRequired, StaleVersion, Transient, ValidationFailed
 from risk_engine.pipeline import Env, execute_run, queue
 from risk_engine.pipeline import runner as runner_mod
 from risk_engine.services import commands, queries
 from risk_engine.sources.synthetic import SyntheticWorld
 from risk_engine.storage import DataDir, DatasetStore, open_db, repo
-from risk_engine.calc.var import historical_var
-
-from conftest import SYMS, TODAY
 
 
 def run(env, as_of=TODAY, mode="normal"):
@@ -384,3 +383,24 @@ def test_failed_scheduled_run_is_retried_with_a_gap_and_a_cap(env, world):
     env.conn.execute("UPDATE runs SET finished_at=?", (t.strftime("%Y-%m-%dT%H:%M:%S.%fZ"),))
     assert queue.due_scheduled(env.conn, env.dir, t + timedelta(minutes=5)) is None  # too soon
     assert queue.due_scheduled(env.conn, env.dir, t + timedelta(minutes=45)) == "2026-12-04"
+
+
+def test_older_run_never_replaces_a_newer_publication(env, world):
+    a, _ = two_portfolios(env)
+    world.today = "2026-12-07"
+    new_rid, _ = run(env, "2026-12-07")
+    old_rid, state = run(env, TODAY)
+    assert state == "completed"
+    assert outcome(env, old_rid, a)[0] == "superseded"
+    assert outcome(env, old_rid, a)[1]["reasons"][0]["rule"] == "newer_result_published"
+    assert repo.current_publication(env.conn, a)["run_id"] == new_rid
+
+
+def test_schedule_catch_up_skips_dates_a_later_run_covered(env, world):
+    from conftest import at
+
+    two_portfolios(env)
+    world.today = "2026-12-07"
+    run(env, "2026-12-07")
+    # 10:00 IST on Monday: before the schedule time, the scheduled target would be Friday
+    assert queue.due_scheduled(env.conn, env.dir, at("2026-12-07", 10)) is None

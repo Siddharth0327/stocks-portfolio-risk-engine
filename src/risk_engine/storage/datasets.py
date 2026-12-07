@@ -12,9 +12,10 @@ import hashlib
 import json
 import os
 import tempfile
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 import duckdb
 import pandas as pd
@@ -140,7 +141,7 @@ class DatasetStore:
         return manifest
 
     def verify_manifest(self, manifest: dict[str, Any]) -> None:
-        for table, refs in manifest["tables"].items():
+        for _table, refs in manifest["tables"].items():
             for ref in refs:
                 p = self.dir.root / ref["path"]
                 if not p.exists() or sha256_file(p) != ref["sha256"]:

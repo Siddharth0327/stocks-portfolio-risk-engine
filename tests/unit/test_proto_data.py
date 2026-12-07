@@ -1,4 +1,3 @@
-import pandas as pd
 import pytest
 
 from risk_engine.cli.report import load_csv
