@@ -234,6 +234,6 @@ def test_pages_write_nothing_on_plain_render(setup):
     commands.create_portfolio(env.conn, "Core", {"AAA": 100})
     run(env)
     before = json.dumps(queries.audit_events(env.conn), default=str)
-    for name in ("results", "holdings", "runs", "review", "what_if"):
+    for name in ("results", "holdings", "runs", "review", "what_if", "settings"):
         no_errors(page(name).run())
     assert json.dumps(queries.audit_events(env.conn), default=str) == before

@@ -215,3 +215,118 @@ def finding_evidence(detail: dict) -> pd.DataFrame:
 
 def needs_decision(f: dict) -> bool:
     return f.get("severity") == "HOLD" and not f.get("decision")
+
+
+# ---- settings and health -------------------------------------------------------
+# Settings the page lets a person edit, in the order shown. Model internals (EWMA, rounding,
+# overlap windows) stay out of the form: they change model versions and belong in a reviewed change.
+EDITABLE_SETTINGS = (
+    "schedule_time", "schedule_paused", "manual_approval",
+    "confidence_levels", "window", "live_var_model",
+    "unexplained_move_threshold", "source_mismatch_threshold", "stale_price_sessions", "reference_policy",
+    "retries", "concurrent_fetches", "watchlist",
+)
+
+
+def parse_levels(text: str) -> list[float]:
+    """'95, 99' or '0.95 0.99' -> [0.95, 0.99]. Whole numbers above 1 are read as percentages."""
+    out = []
+    for tok in re.split(r"[,\s;]+", text.strip()):
+        if not tok:
+            continue
+        try:
+            v = float(tok.rstrip("%"))
+        except ValueError as err:
+            raise ValidationFailed(f"confidence level {tok!r} is not a number") from err
+        out.append(v / 100 if v > 1 else v)
+    if not out:
+        raise ValidationFailed("give at least one confidence level")
+    return out
+
+
+def format_levels(levels: list[float]) -> str:
+    return ", ".join(f"{c * 100:g}" for c in levels)
+
+
+def parse_watchlist(text: str) -> list[str]:
+    return [t.upper() for t in re.split(r"[,\s;]+", text.strip()) if t]
+
+
+def settings_changes(current: dict, edited: dict) -> dict:
+    """Only the editable fields whose value actually differs, so the audit trail names real changes."""
+    out = {}
+    for k in EDITABLE_SETTINGS:
+        if k not in edited:
+            continue
+        new, old = edited[k], current.get(k)
+        if isinstance(new, float) and isinstance(old, (int, float)) and abs(new - old) < 1e-12:
+            continue
+        if isinstance(new, list) and isinstance(old, list) and sorted(new) == sorted(old):
+            continue
+        if new != old:
+            out[k] = new
+    return out
+
+
+def describe_change(changes: dict) -> str:
+    return ", ".join(f"{k.replace('_', ' ')} → {v}" for k, v in changes.items()) or "no change"
+
+
+def format_bytes(n: int) -> str:
+    size = float(n)
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{size:,.0f} {unit}" if unit == "B" else f"{size:,.1f} {unit}"
+        size /= 1024
+    return f"{size:,.1f} GB"
+
+
+def age_text(seconds: float | None) -> str:
+    if seconds is None:
+        return "never"
+    s = max(0, int(seconds))
+    if s < 90:
+        return f"{s} s ago"
+    if s < 90 * 60:
+        return f"{s // 60} min ago"
+    if s < 36 * 3600:
+        return f"{s // 3600} h ago"
+    return f"{s // 86400} days ago"
+
+
+def freshness_frame(stocks: list[dict]) -> pd.DataFrame:
+    cols = ["Symbol", "Source", "Latest price", "Sessions behind"]
+    if not stocks:
+        return pd.DataFrame(columns=cols)
+    return pd.DataFrame([(s["symbol"], s["source"], s["last_trade_date"], s["sessions_behind"]) for s in stocks],
+                        columns=cols)
+
+
+def stale_stocks(stocks: list[dict], limit: int) -> list[str]:
+    """Primary-source stocks at least `limit` sessions behind the latest session."""
+    return sorted({s["symbol"] for s in stocks if s["source"] == "yahoo" and s["sessions_behind"] >= limit})
+
+
+BACKUP_WARN_DAYS = 7
+
+
+def health_warnings(h: dict, fresh: dict, schedule: dict) -> list[str]:
+    """Plain-language problems for the top of the Settings and health page, most urgent first."""
+    out = []
+    if not h["worker_alive"]:
+        out.append("No worker is running, so scheduled and queued runs will wait. Start it with `risk-worker`.")
+    if h.get("heartbeat_stale"):
+        out.append(f"The run in progress has not reported for {age_text(h.get('heartbeat_age_seconds'))}; "
+                   "the worker may have stopped. It is recovered when the worker restarts.")
+    if schedule["paused"]:
+        out.append("The schedule is paused. Run now still works from the Runs page.")
+    stale = stale_stocks(fresh["stocks"], fresh["stale_after_sessions"])
+    if stale:
+        out.append(f"Prices are {fresh['stale_after_sessions']}+ sessions old for: {', '.join(stale)}.")
+    if fresh["accepted_data_version"] is None:
+        out.append("No accepted data yet. Run the pipeline from the Runs page.")
+    if h.get("backup_age_days") is None:
+        out.append("There is no backup of this data directory yet.")
+    elif h["backup_age_days"] > BACKUP_WARN_DAYS:
+        out.append(f"The last backup is {h['backup_age_days']:.0f} days old.")
+    return out

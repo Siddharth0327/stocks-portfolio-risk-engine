@@ -360,3 +360,170 @@ def what_if() -> None:
     st.dataframe(_pct_frame(view.weights_frame({str(k): v for k, v in comp.weights.items()}, symbols), ["weight"]),
                  hide_index=True, column_config={"weight": PCT})
 
+
+
+# ---- Settings and health ---------------------------------------------------------
+def _when(iso: str | None) -> str:
+    if not iso:
+        return "—"
+    from datetime import datetime
+    return datetime.fromisoformat(iso).strftime("%a %d %b %H:%M")
+
+
+def _settings_form(ctx: Ctx) -> None:
+    version, cur = queries.settings(ctx.conn)
+    # the version shown on the previous render is the one the person edited; a save from another
+    # tab in between makes the write stale instead of silently merging over what they saw
+    viewed = st.session_state.get("_settings_viewed", version)
+    st.caption(f"Settings version {version}. Saving stores a new version; runs record the version they used.")
+    with st.form("settings"):
+        st.markdown("**Schedule and publishing**")
+        c1, c2, c3 = st.columns(3)
+        schedule_time = c1.text_input("Daily run time (HH:MM)", cur["schedule_time"],
+                                      help=f"In {cur['timezone']}. Check that the day's data is out by then.")
+        paused = c2.toggle("Pause the schedule", cur["schedule_paused"],
+                           help="No scheduled or catch-up runs. Run now still works.")
+        manual = c3.toggle("Approve every result by hand", cur["manual_approval"],
+                           help="On: nothing publishes until you approve it on the Review page.")
+
+        st.markdown("**Risk model**")
+        c1, c2, c3 = st.columns(3)
+        levels = c1.text_input("Confidence levels (%)", view.format_levels(cur["confidence_levels"]))
+        window = c2.number_input("Window (sessions)", 20, 2000, int(cur["window"]), step=10)
+        models = ["historical", "fhs"]
+        live = c3.selectbox("Published VaR model", models, models.index(cur["live_var_model"]),
+                            format_func={"historical": "Historical", "fhs": "Filtered historical"}.get)
+
+        st.markdown("**Data checks**")
+        c1, c2, c3, c4 = st.columns(4)
+        move = c1.number_input("Unexplained move (%)", 1.0, 99.0, float(cur["unexplained_move_threshold"]) * 100, step=1.0,
+                               help="A one-day move larger than this, with no corporate action, is held for review.")
+        mismatch = c2.number_input("Source mismatch (%)", 0.01, 99.0, float(cur["source_mismatch_threshold"]) * 100,
+                                   step=0.05, format="%.2f", help="Yahoo vs NSE close difference that raises a finding.")
+        stale = c3.number_input("Stale after (sessions)", 2, 60, int(cur["stale_price_sessions"]))
+        policies = ["hold", "warn"]
+        policy = c4.selectbox("When NSE disagrees", policies, policies.index(cur["reference_policy"]),
+                              format_func={"hold": "Hold for review", "warn": "Warn only"}.get)
+
+        st.markdown("**Collection**")
+        c1, c2, c3 = st.columns([1, 1, 2])
+        retries = c1.number_input("Retries", 0, 10, int(cur["retries"]))
+        fetches = c2.number_input("Parallel downloads", 1, 16, int(cur["concurrent_fetches"]))
+        watch = c3.text_input("Watchlist (collected but not held)", ", ".join(cur["watchlist"]))
+
+        if st.form_submit_button("Save settings", type="primary"):
+            try:
+                edited = {"schedule_time": schedule_time.strip(), "schedule_paused": paused, "manual_approval": manual,
+                          "confidence_levels": view.parse_levels(levels), "window": int(window), "live_var_model": live,
+                          "unexplained_move_threshold": round(move / 100, 6),
+                          "source_mismatch_threshold": round(mismatch / 100, 6),
+                          "stale_price_sessions": int(stale), "reference_policy": policy, "retries": int(retries),
+                          "concurrent_fetches": int(fetches), "watchlist": view.parse_watchlist(watch)}
+                changes = view.settings_changes(cur, edited)
+                if not changes:
+                    st.info("Nothing changed.")
+                else:
+                    new = commands.update_settings(ctx.conn, changes, expected_version=viewed)
+                    _done(f"Saved settings version {new}: {view.describe_change(changes)}.")
+            except RiskEngineError as err:
+                _report(err)
+    st.session_state["_settings_viewed"] = version
+
+    hist = queries.settings_history(ctx.conn)
+    if hist:
+        with st.expander("Settings changes"):
+            st.dataframe(pd.DataFrame([{"Version": x["version"], "Changed": x["changed_at"][:16], "By": x["actor"],
+                                        "What": view.describe_change(x["changes"])} for x in hist]),
+                         hide_index=True, width="stretch")
+
+
+def settings() -> None:
+    ctx = get_ctx()
+    st.title("Settings and health")
+    _flash()
+    h = queries.system_health(ctx.conn, ctx.dir)
+    fresh = queries.data_freshness(ctx.conn, ctx.dir)
+    sched = queries.schedule_status(ctx.conn, ctx.dir)
+
+    problems = view.health_warnings(h, fresh, sched)
+    for p in problems:
+        st.warning(p)
+    if not problems:
+        st.success("Worker running, data current, schedule on, backup recent.")
+
+    st.subheader("Health")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Worker", "running" if h["worker_alive"] else "not running")
+    last = h["last_success"]
+    c2.metric("Last good run", last["as_of_date"] if last else "never",
+              help=f"finished {last['finished_at'][:16]} UTC" if last else None)
+    c3.metric("Queued runs", h["queued"])
+    nxt = "paused" if sched["paused"] else (_when(sched["next_run"])[4:] if sched["next_run"] else "—")
+    c4.metric("Next scheduled run", nxt, help=f"{_when(sched['next_run'])}. Daily at {sched['time']} {sched['timezone']} on trading days"
+              + ("" if sched["has_portfolios"] else "; skipped while there are no portfolios"))
+    if h["running"]:
+        st.caption(f"In progress: `{h['running']['run_id']}`, last heartbeat {view.age_text(h['heartbeat_age_seconds'])}.")
+    fails = h["recent_failures"]
+    with st.expander(f"Recent failures ({len(fails)})"):
+        if fails:
+            st.dataframe(pd.DataFrame(fails), hide_index=True, width="stretch")
+        else:
+            st.caption("No failed runs.")
+
+    st.subheader("Data freshness")
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Latest session", fresh["expected_session"])
+    dv = fresh["accepted_data_version"]
+    c2.metric("Accepted data", dv[:11] if dv else "none",
+              help=f"`{dv}`, accepted {fresh['accepted_at'][:16]} UTC" if fresh["accepted_at"] else None)
+    c3.metric("Latest NSE file", fresh["latest_reference_date"] or "none",
+              help=f"{fresh['reference_files']} bhavcopy file(s) imported")
+    if fresh["stocks"]:
+        st.dataframe(view.freshness_frame(fresh["stocks"]), hide_index=True, width="stretch")
+
+    with st.expander("Import NSE bhavcopy files"):
+        st.caption("Download the day's bhavcopy from NSE and add it here. The next run cross-checks Yahoo against it.")
+        files = st.file_uploader("Bhavcopy CSV or ZIP", type=["csv", "zip"], accept_multiple_files=True, key="bhav_files")
+        if files and st.button("Import files"):
+            done, failed = [], []
+            for f in files:
+                try:
+                    r = commands.import_bhavcopy(ctx.conn, ctx.dir, f.name, f.getvalue())
+                    done.append(f"{r['trade_date']}" + (" (already imported)" if r["duplicate"] else ""))
+                except RiskEngineError as err:
+                    failed.append(f"{f.name}: {err}")
+            for msg in failed:
+                st.error(msg)
+            if done and not failed:
+                _done(f"Imported bhavcopy for {', '.join(done)}.")
+            elif done:
+                st.success(f"Imported bhavcopy for {', '.join(done)}.")
+        imports = queries.recent_imports(ctx.conn)
+        if imports:
+            st.dataframe(pd.DataFrame(imports), hide_index=True, width="stretch")
+
+    st.subheader("Backups")
+    bks = queries.backups(ctx.dir)
+    c1, c2 = st.columns([3, 1])
+    if bks:
+        b = bks[0]
+        c1.caption(f"Last backup `{b['name']}` · {_when(b['created_at'])} UTC · {b['files']} files, "
+                   f"{view.format_bytes(b['bytes'])} · data {b['accepted_data_version'] or '-'}. "
+                   "Check one with `risk-backup verify`.")
+    else:
+        c1.caption(f"No backups in `{ctx.dir.backups}` yet.")
+    if c2.button("Back up now"):
+        try:
+            with st.spinner("Writing backup…"):
+                info = commands.back_up_now(ctx.conn, ctx.dir)
+            _done(f"Backup {info['name']} written: {info['files']} files, {view.format_bytes(info['bytes'])}.")
+        except RiskEngineError as err:
+            _report(err)
+    if len(bks) > 1:
+        with st.expander(f"All backups ({len(bks)})"):
+            st.dataframe(pd.DataFrame([{"Backup": x["name"], "Created": (x["created_at"] or "")[:16], "Files": x["files"],
+                                        "Size": view.format_bytes(x["bytes"]), "Data": x["accepted_data_version"]}
+                                       for x in bks]), hide_index=True, width="stretch")
+
+    st.subheader("Settings")
+    _settings_form(ctx)
