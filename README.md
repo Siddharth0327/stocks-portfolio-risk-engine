@@ -53,7 +53,7 @@ data directory.
 
 Changes go through the service layer (`services/commands.py`), which validates,
 versions and audits them. Quality findings that need a decision are listed by
-`risk-status` and decided through the services (UI to follow).
+`risk-status` and decided on the dashboard's Review page.
 
 ## Backups
 

@@ -24,6 +24,7 @@ def main() -> None:
         st.Page(pages.runs, title="Runs", url_path="runs"),
         st.Page(pages.review, title="Review", url_path="review"),
         st.Page(pages.what_if, title="What-if", url_path="what-if"),
+        st.Page(pages.settings, title="Settings and health", url_path="settings"),
     ])
     nav.run()
 

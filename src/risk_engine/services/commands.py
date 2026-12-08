@@ -96,6 +96,22 @@ def update_settings(conn: sqlite3.Connection, changes: dict, expected_version: i
     return nv
 
 
+def back_up_now(conn: sqlite3.Connection, data_dir: DataDir, actor: str = "user") -> dict:
+    """Write a consistent backup into <data dir>/backups, the same as `risk-backup create`. Safe while the worker runs."""
+    # the backup format lives with the CLI that also verifies and restores it
+    from ..cli.backup import create_backup
+    from ..storage.fsutil import read_json
+
+    out = create_backup(data_dir)
+    meta = read_json(out / "MANIFEST.json")
+    info = {"name": out.name, "files": len(meta["files"]),
+            "bytes": sum(f["bytes"] for f in meta["files"].values()),
+            "accepted_data_version": meta["accepted_data_version"]}
+    with tx(conn):
+        audit(conn, actor, "backup_created", out.name, info)
+    return info
+
+
 # ---- runs ------------------------------------------------------------------------
 def _local_today(settings: Settings, now: datetime | None) -> str:
     return (now or datetime.now(UTC)).astimezone(ZoneInfo(settings.timezone)).date().isoformat()
