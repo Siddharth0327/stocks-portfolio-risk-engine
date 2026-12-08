@@ -33,6 +33,12 @@ jobs:
         run: ruff check .
       - name: Tests
         run: pytest -q
+      - name: systemd units
+        run: |
+          shellcheck deploy/systemd/install.sh
+          export SYSTEMD_USER_DIR="$RUNNER_TEMP/units" HOME="$RUNNER_TEMP/home"
+          deploy/systemd/install.sh --venv "$(python -c 'import sys; print(sys.prefix)')"
+          systemd-analyze verify "$SYSTEMD_USER_DIR"/*
       - name: Dashboard starts
         env:
           RISK_DATA_DIR: ${{ runner.temp }}/risk-data

@@ -46,7 +46,7 @@ data directory.
 | `risk-enqueue` | Queue a run (`--as-of`, `--mode preview`). Duplicates coalesce. `--trigger schedule` queues only if a scheduled run is due; this is what a daily timer calls. |
 | `risk-portfolio` | `create NAME SYM=QTY ...`, `set ID SYM=QTY ...` (new holdings version), `list`, `show ID [--json]`. |
 | `risk-status` | Worker health, recent runs, open quality findings; `--steps RUN_ID` shows one run's stages. |
-| `risk-backup` | `create [--dest DIR]`, `list`, `verify BACKUP`, `restore BACKUP --target EMPTY_DIR`. |
+| `risk-backup` | `create [--dest DIR] [--verify]`, `list`, `prune --keep N`, `verify BACKUP`, `restore BACKUP --target EMPTY_DIR`. Backups go to `--root`, else `$RISK_BACKUP_DIR`, else `$RISK_DATA_DIR/backups`. |
 | `risk-bench` | Time a full-history run and a next-day incremental run on N synthetic stocks (`--stocks 500`). Uses a temporary directory. |
 | `risk-ui` | Start the Streamlit UI on 127.0.0.1 (needs the `ui` extra and `ui/app.py`). |
 | `risk-report` | Developer tool: quick report from `prices.csv` and `weights.csv`, outside the pipeline. |
@@ -66,15 +66,15 @@ backup API, then the data files, which are write-once. Each backup has a
 `MANIFEST.json` with the SHA-256 of every file. `verify` re-hashes everything and
 checks that the accepted data version and every published result can be read back.
 `restore` verifies first, writes only into an empty directory, and verifies the copy.
-The default location is inside the data directory; put real backups on another disk.
+The default location is inside the data directory; put real backups on another disk
+by setting `RISK_BACKUP_DIR`. `risk-backup prune --keep 14` deletes all but the newest 14.
 
 ## Running it daily
 
-Outline systemd user units are in the technical design (section 13): a
-`risk-worker` service, plus optionally a daily timer running
-`risk-enqueue --trigger schedule`. The worker already enqueues the scheduled run
-itself (20:00 Asia/Kolkata by default) and catches up after downtime, so the timer
-is only a backstop.
+`deploy/systemd/` has user units that start the worker and the dashboard at boot,
+add a backstop timer for the daily run (20:30 Asia/Kolkata) and take a verified
+nightly backup with retention. Install with `deploy/systemd/install.sh`; details,
+checks and restore steps are in [docs/deployment.md](docs/deployment.md).
 
 ## Layout
 
