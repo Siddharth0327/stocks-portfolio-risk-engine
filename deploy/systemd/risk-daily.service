@@ -1,0 +1,19 @@
+# Backstop for the daily run, started by risk-daily.timer.
+# If risk-worker.service is running it holds the worker lock, this exits with 3 (counted as
+# success) and the running worker does the scheduled run itself. If the worker is stopped,
+# this does the due run and any queued requests, then exits. A failed run fails this unit.
+[Unit]
+Description=Risk engine daily run (backstop)
+Documentation=file://%h/risk/docs/deployment.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/risk-engine/risk.env
+ExecStart=%h/risk/.venv/bin/risk-worker --once
+SuccessExitStatus=3
+TimeoutStartSec=2h
+Nice=5
+NoNewPrivileges=yes
+UMask=0077

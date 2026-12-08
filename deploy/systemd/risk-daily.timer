@@ -1,0 +1,14 @@
+# Keep this after the engine's schedule time (Settings, default 20:00 Asia/Kolkata):
+# before it, nothing is due yet and the run waits for the worker or the next day.
+[Unit]
+Description=Risk engine daily run (backstop timer)
+Documentation=file://%h/risk/docs/deployment.md
+
+[Timer]
+OnCalendar=*-*-* 20:30:00 Asia/Kolkata
+# Run at the next boot if the machine was off at that time.
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,18 @@
+# The Streamlit dashboard, bound to 127.0.0.1 only. See docs/deployment.md.
+[Unit]
+Description=Risk engine dashboard (Streamlit, localhost only)
+Documentation=file://%h/risk/docs/deployment.md
+
+[Service]
+Type=simple
+Environment=RISK_UI_PORT=8501
+EnvironmentFile=%h/.config/risk-engine/risk.env
+ExecStart=%h/risk/.venv/bin/risk-ui --port ${RISK_UI_PORT} -- --server.headless=true
+Restart=on-failure
+RestartSec=10
+RestartPreventExitStatus=2
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target

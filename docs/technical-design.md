@@ -365,7 +365,7 @@ Writes carry the version the user viewed; stale versions are rejected. Poll run 
 
 Changing schedule must go through one narrow service function that accepts a validated time. Pausing prevents scheduled enqueue and startup catch-up; Run now remains available. A queued scheduled run may be cancelled.
 
-Linux systemd user-unit outlines (paths must be adapted to actual install):
+Linux systemd user-unit outlines (the installable units, timers and install script are in `deploy/systemd/`, documented in `docs/deployment.md`):
 
 ```ini
 # risk-worker.service

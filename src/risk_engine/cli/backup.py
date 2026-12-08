@@ -1,9 +1,13 @@
 """risk-backup: consistent backups of a data directory, checksum verification, and restore.
 
-    risk-backup create [--dest DIR]           # default: $RISK_DATA_DIR/backups/backup-<UTC stamp>
+    risk-backup create [--dest DIR] [--verify]  # default: <backup root>/backup-<UTC stamp>
     risk-backup list
+    risk-backup prune --keep N                  # delete all but the newest N backups in the backup root
     risk-backup verify BACKUP
     risk-backup restore BACKUP --target NEW_DATA_DIR
+
+The backup root is `--root`, else `$RISK_BACKUP_DIR`, else `$RISK_DATA_DIR/backups`.
+Put it on another disk for real protection.
 
 Safe while the worker runs. The control database is copied first with SQLite's
 online backup API, then the data files. Every data file is write-once (new
@@ -32,6 +36,7 @@ from ..storage.fsutil import fsync_dir, read_json, sha256_file, write_json_atomi
 from . import common
 
 FORMAT = "risk-engine-backup/1"
+PREFIX = "backup-"
 COPIED = ("raw", "datasets", "manifests", "results", "config", "inbox")
 MANIFEST = "MANIFEST.json"
 
@@ -49,9 +54,38 @@ class Report:
 
 
 # ---- create -----------------------------------------------------------------------
-def create_backup(d: DataDir, dest: Path | None = None, now: datetime | None = None) -> Path:
+def backup_root(d: DataDir, root: Path | None = None) -> Path:
+    raw = root or os.environ.get("RISK_BACKUP_DIR")
+    if not raw:
+        return d.backups
+    path = Path(raw).expanduser()
+    if not path.is_absolute():
+        raise common.CliError(f"backup root must be an absolute path, got {raw}", common.EXIT_USAGE)
+    return path
+
+
+def list_backups(root: Path) -> list[Path]:
+    """Finished backups made under the default naming, oldest first (the UTC stamp sorts)."""
+    if not root.exists():
+        return []
+    return sorted(x for x in root.iterdir()
+                  if x.is_dir() and x.name.startswith(PREFIX) and (x / MANIFEST).exists())
+
+
+def prune_backups(root: Path, keep: int) -> list[Path]:
+    """Delete all but the newest `keep` finished backups. Never touches anything else in `root`."""
+    if keep < 1:
+        raise common.CliError("--keep must be at least 1", common.EXIT_USAGE)
+    doomed = list_backups(root)[:-keep]
+    for b in doomed:
+        shutil.rmtree(b)
+    return doomed
+
+
+def create_backup(d: DataDir, dest: Path | None = None, now: datetime | None = None,
+                  root: Path | None = None) -> Path:
     stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
-    final = Path(dest) if dest else d.backups / f"backup-{stamp}"
+    final = Path(dest) if dest else backup_root(d, root) / f"{PREFIX}{stamp}"
     if final.exists():
         raise common.CliError(f"{final} already exists")
     final.parent.mkdir(parents=True, exist_ok=True)
@@ -192,10 +226,15 @@ def restore_backup(backup: Path, target: Path) -> Report:
 # ---- command ----------------------------------------------------------------------
 def main(argv: list[str] | None = None) -> int:
     p = common.base_parser("risk-backup", "Back up, verify and restore a risk engine data directory.")
+    p.add_argument("--root", type=Path,
+                   help="where create/list/prune keep backups (default: $RISK_BACKUP_DIR, else <data dir>/backups)")
     sub = p.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("create", help="write a new backup")
-    c.add_argument("--dest", type=Path, help="backup directory to create (default: <data dir>/backups/backup-<stamp>)")
-    sub.add_parser("list", help="list backups in <data dir>/backups")
+    c.add_argument("--dest", type=Path, help="exact backup directory to create (default: <root>/backup-<stamp>)")
+    c.add_argument("--verify", action="store_true", help="verify the new backup; non-zero exit if it fails")
+    sub.add_parser("list", help="list backups in the backup root")
+    pr = sub.add_parser("prune", help="delete all but the newest N backups in the backup root")
+    pr.add_argument("--keep", type=int, required=True)
     v = sub.add_parser("verify", help="re-hash a backup and check it can be read back")
     v.add_argument("backup", type=Path)
     r = sub.add_parser("restore", help="restore a backup into a new, empty data directory")
@@ -213,14 +252,23 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"next: export RISK_DATA_DIR={args.target}")
             return code
         d = common.data_dir(args)
+        root = backup_root(d, args.root)
         if args.cmd == "create":
-            out = create_backup(d, args.dest)
+            out = create_backup(d, args.dest, root=root)
             meta = read_json(out / MANIFEST)
             size = sum(f["bytes"] for f in meta["files"].values())
             print(f"backup written: {out}  ({len(meta['files'])} files, {size / 1e6:.1f} MB, "
                   f"accepted data {meta['accepted_data_version'] or '-'})")
+            if args.verify:
+                return _print_report(verify_backup(out), f"backup {out}")
             return common.EXIT_OK
-        rows = sorted(x for x in d.backups.iterdir() if (x / MANIFEST).exists()) if d.backups.exists() else []
+        if args.cmd == "prune":
+            gone = prune_backups(root, args.keep)
+            for b in gone:
+                print(f"deleted {b}")
+            print(f"kept {len(list_backups(root))} backup(s) in {root}")
+            return common.EXIT_OK
+        rows = list_backups(root)
         for b in rows:
             meta = read_json(b / MANIFEST)
             print(f"{b.name}  {meta['created_at']}  {len(meta['files'])} files  "

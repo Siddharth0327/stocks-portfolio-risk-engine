@@ -1,0 +1,19 @@
+# Nightly backup, started by risk-backup.timer: write a new backup, verify it, and only
+# then delete all but the newest $RISK_BACKUP_KEEP. Safe while the worker runs.
+# Backups go to $RISK_BACKUP_DIR (set it to another disk), else $RISK_DATA_DIR/backups.
+[Unit]
+Description=Risk engine backup (create, verify, prune)
+Documentation=file://%h/risk/docs/deployment.md
+
+[Service]
+Type=oneshot
+Environment=RISK_BACKUP_KEEP=14
+EnvironmentFile=%h/.config/risk-engine/risk.env
+ExecStart=%h/risk/.venv/bin/risk-backup create --verify
+# Runs only if the backup above was written and verified.
+ExecStartPost=%h/risk/.venv/bin/risk-backup prune --keep ${RISK_BACKUP_KEEP}
+TimeoutStartSec=2h
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+UMask=0077

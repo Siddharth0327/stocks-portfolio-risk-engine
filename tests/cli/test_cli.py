@@ -177,6 +177,30 @@ def test_backup_default_location_and_list(data, capsys):
     assert not any(p.name.startswith(".partial") for p in data.backups.iterdir())
 
 
+def test_backup_root_from_env_verify_and_prune(data, tmp_path, monkeypatch, capsys):
+    root = tmp_path / "offsite"
+    monkeypatch.setenv("RISK_BACKUP_DIR", str(root))
+    stamps = ["20261201T000000Z", "20261202T000000Z", "20261203T000000Z"]
+    for s in stamps:
+        backup.create_backup(data, root=root, now=datetime.strptime(s, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC))
+    assert backup.main(["create", "--verify"]) == EXIT_OK
+    out = capsys.readouterr().out
+    assert str(root) in out and "ok: backup" in out
+    (root / "notes").mkdir()  # not a backup: prune must leave it alone
+    (root / ".partial-backup-20261130T000000Z").mkdir()
+    assert backup.main(["prune", "--keep", "2"]) == EXIT_OK
+    left = sorted(p.name for p in root.iterdir())
+    assert "backup-20261201T000000Z" not in left and "backup-20261202T000000Z" not in left
+    assert "backup-20261203T000000Z" in left and "notes" in left and len(backup.list_backups(root)) == 2
+    assert not any(data.backups.iterdir())  # nothing went to the default location
+
+
+def test_backup_prune_rejects_keep_zero_and_relative_root(data, capsys):
+    assert backup.main(["prune", "--keep", "0"]) == EXIT_USAGE
+    assert backup.main(["--root", "relative/dir", "list"]) == EXIT_USAGE
+
+
+
 # ---- the other entry points ----------------------------------------------------
 def test_bench_small(capsys):
     assert bench.main(["--stocks", "6", "--portfolios", "2", "--holdings", "3",

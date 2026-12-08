@@ -1,0 +1,26 @@
+# The risk engine worker: the only process that fetches prices, computes and publishes.
+# It schedules the daily run itself (20:00 Asia/Kolkata by default) and catches up after
+# downtime, so keeping it running is all a daily run needs. See docs/deployment.md.
+[Unit]
+Description=Risk engine worker (daily runs and queued requests)
+Documentation=file://%h/risk/docs/deployment.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/risk-engine/risk.env
+ExecStart=%h/risk/.venv/bin/risk-worker
+# 2 = configuration error, 3 = another worker already holds the lock: restarting cannot help.
+Restart=on-failure
+RestartSec=30
+RestartPreventExitStatus=2 3
+# SIGTERM stops the worker between runs. A run still going after this is killed and
+# requeued automatically the next time the worker starts.
+KillMode=mixed
+TimeoutStopSec=5min
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target

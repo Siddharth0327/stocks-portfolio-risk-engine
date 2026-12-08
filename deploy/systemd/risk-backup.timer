@@ -1,0 +1,12 @@
+[Unit]
+Description=Risk engine nightly backup
+Documentation=file://%h/risk/docs/deployment.md
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 Asia/Kolkata
+RandomizedDelaySec=15min
+# Run at the next boot if the machine was off at that time.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
