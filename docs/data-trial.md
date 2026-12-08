@@ -26,7 +26,7 @@ Tests: `tests/source_contract/test_real_data_trial.py` replays the saved respons
 2. **Yahoo `Close` is not as-traded.** It is back-adjusted for splits and bonuses, so it is continuous across every ex-date tested. `Adj Close` adds only the dividend adjustment: `Adj Close / Close` is flat across split days.
 3. **Bonuses are reported as splits.** A 1:1 bonus shows up as a `2:1` split in `Stock Splits` on the ex-date, dated in IST. No separate bonus type exists, so the adapter's `split` action type covers both.
 4. **The adjustment depends on the fetch date.** NESTLEIND closes from Jan 2024 are divided by 20 (the 2024 split and the 2025 bonus). To rebuild an as-traded close you need every split from the trade date up to the day of the fetch, not just the ones in the requested window. `as_traded_factor` in `quality/rules.py` does this only if the full action history is loaded; a windowed fetch alone will produce false `source_mismatch` holds.
-5. **Yahoo can understate a combined action (BAJFINANCE).** Split plus bonus on one ex-date was a x10 change, but Yahoo records only `2:1`. Its `Close` is still continuous across the date, so the prices carry the full adjustment while the event understates it by 5x. Rebuilding as-traded closes from Yahoo's split ratios is wrong for this stock. Reconciliation needs an independent action list (NSE corporate actions) or should fall back to inferring the factor from bhavcopy; until then a mismatch hold is the safe outcome.
+5. **Yahoo can understate a combined action (BAJFINANCE).** Split plus bonus on one ex-date was a x10 change, but Yahoo records only `2:1`. Its `Close` is still continuous across the date, so the prices carry the full adjustment while the event understates it by 5x. Rebuilding as-traded closes from Yahoo's raw split ratios is wrong for this stock (1866.20 vs the NSE close 9331.00 on 2025-06-13). **Fixed:** `sources/action_corrections.py` keeps an evidence-backed list of known Yahoo action errors, and `YahooAdapter.parse` replaces the ratio (BAJFINANCE 2025-06-16: 2 to 10) while Yahoo still reports the wrong one, recording each change in the parse flags. An independent NSE corporate-action feed would remove the need for a hand-kept list.
 6. **Symbol change.** After ZOMATO became ETERNAL, Yahoo serves the full history (from the 2021-07-23 listing) under `ETERNAL.NS`, and `ZOMATO.NS` returns 404 "possibly delisted". `yfinance` swallows the 404 and returns an empty frame, so the adapter raises `NotYetAvailable`, which is retryable. It should be a permanent error that prompts a symbol mapping (strict `xfail` test records this).
 7. **Access.** Yahoo answered without a crumb or cookie for the chart endpoint. No rate limiting seen at ~10 requests. Terms of use were not reviewed in this trial and remain open.
 
@@ -47,6 +47,6 @@ NSE blocks automated download from the cloud sandbox (and the design keeps bhavc
 ## Open items
 
 - Confirm the announced factors (and the exact ZOMATO to ETERNAL date) from the bhavcopy files.
-- Decide where corporate actions come from for reconciliation, given finding 5.
+- Decide whether to replace the hand-kept correction list (finding 5) with an NSE corporate-action feed.
 - Classify an empty `yfinance` frame for a known-delisted symbol as permanent (finding 6).
 - Review Yahoo and NSE terms of use.

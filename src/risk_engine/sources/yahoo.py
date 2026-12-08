@@ -10,6 +10,10 @@ What this adapter does and does not promise:
   back-adjusts `Close` for splits, so it is NOT assumed to be the as-traded
   close; the reconciliation step multiplies by known split ratios before it
   compares with NSE bhavcopy.
+* Yahoo's split events can understate a combined split + bonus even though its
+  `Close` carries the full adjustment (BAJFINANCE 2025-06-16). `parse` replaces
+  such ratios from `action_corrections.YAHOO_SPLIT_CORRECTIONS` and reports
+  each change in the parse flags.
 * The saved payload is a serialized response table (Parquet), not the original
   wire bytes. That limitation is recorded in each artifact's meta.json.
 """
@@ -33,6 +37,7 @@ from ..domain.errors import (
 )
 from ..domain.types import Capability, FetchRequest, ParsedData, RawArtifact
 from ..storage.raw import RawStore
+from .action_corrections import CORRECTIONS_VERSION, apply_split_corrections
 
 ADAPTER_VERSION = 1
 FORMAT = "parquet-long-v1"
@@ -169,4 +174,7 @@ class YahooAdapter:
                 if pd.notna(r.splits) and r.splits > 0 and r.splits != 1:
                     rows.append((r.symbol, r.trade_date, "split", float(r.splits), float("nan")))
         actions = pd.DataFrame(rows, columns=["symbol", "ex_date", "type", "ratio", "cash_amount"])
-        return ParsedData(prices=prices, actions=actions, flags={"actions_present": actions_present})
+        actions, applied, stale = apply_split_corrections(actions)
+        flags = {"actions_present": actions_present, "corrections_version": CORRECTIONS_VERSION,
+                 "action_corrections": applied, "stale_corrections": stale}
+        return ParsedData(prices=prices, actions=actions, flags=flags)

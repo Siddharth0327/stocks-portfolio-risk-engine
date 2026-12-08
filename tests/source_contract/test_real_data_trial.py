@@ -17,6 +17,7 @@ pytest.importorskip("yfinance")
 
 from risk_engine.domain import FetchRequest, NotYetAvailable  # noqa: E402
 from risk_engine.domain.errors import PermanentSource  # noqa: E402
+from risk_engine.quality.rules import as_traded_factor  # noqa: E402
 from risk_engine.sources import YahooAdapter  # noqa: E402
 from risk_engine.sources.bhavcopy import parse_bytes  # noqa: E402
 from risk_engine.sources.yahoo import FIELDS, _yf_download  # noqa: E402
@@ -27,12 +28,13 @@ from . import yahoo_replay  # noqa: E402
 REAL = Path(__file__).resolve().parents[1] / "fixtures" / "real"
 FETCHED_ON = "2026-12-07"  # Yahoo back-adjusts Close for every split up to this date
 
-# symbol, fixture, window start, window end (inclusive), event ex-date, Yahoo's recorded ratio
+# symbol, fixture, window start, window end (inclusive), event ex-date, ratio the adapter reports
+# (Yahoo's own ratio, except BAJFINANCE: Yahoo says 2:1, sources/action_corrections.py fixes it to 10)
 CASES = [
     ("TATASTEEL", "TATASTEEL.NS_split_2022-07-28.json", "2022-07-21", "2022-08-02", "2022-07-28", 10.0),
     ("NESTLEIND", "NESTLEIND.NS_split_2024-01-05.json", "2023-12-20", "2024-01-12", "2024-01-05", 10.0),
     ("RELIANCE", "RELIANCE.NS_bonus_2024-10-28.json", "2024-10-21", "2024-11-01", "2024-10-28", 2.0),
-    ("BAJFINANCE", "BAJFINANCE.NS_split_bonus_2025-06-16.json", "2025-06-09", "2025-06-20", "2025-06-16", 2.0),
+    ("BAJFINANCE", "BAJFINANCE.NS_split_bonus_2025-06-16.json", "2025-06-09", "2025-06-20", "2025-06-16", 10.0),
     ("HDFCBANK", "HDFCBANK.NS_bonus_2025-08-26.json", "2025-08-20", "2025-09-02", "2025-08-26", 2.0),
 ]
 IDS = [c[0] for c in CASES]
@@ -77,7 +79,7 @@ def test_yfinance_columns_match_adapter_fields(monkeypatch, tmp_path):
 
 # ---- adapter round trip and split semantics -------------------------------------------
 @pytest.mark.parametrize("case", CASES, ids=IDS)
-def test_split_reported_on_ex_date_with_yahoo_ratio(monkeypatch, tmp_path, store, case):
+def test_split_reported_on_ex_date_with_true_ratio(monkeypatch, tmp_path, store, case):
     sym, _, _, _, ex_date, ratio = case
     parsed = _parsed(monkeypatch, tmp_path, store, case)
     splits = parsed.actions[parsed.actions["type"] == "split"]
@@ -119,8 +121,8 @@ def test_close_carries_every_later_split_not_just_the_window():
     assert announced_factor_after("NESTLEIND", "2024-01-04") == 20.0
 
 
-@pytest.mark.parametrize("case", [c for c in CASES if c[0] != "BAJFINANCE"], ids=lambda c: c[0])
-def test_yahoo_ratio_matches_announced_action(case):
+@pytest.mark.parametrize("case", CASES, ids=IDS)
+def test_adapter_ratio_matches_announced_action(case):
     sym, _, _, _, ex_date, ratio = case
     announced = [a for a in _actions()["actions"] if a["symbol"] == sym and a["ex_date"] == ex_date]
     assert [a["factor"] for a in announced] == [ratio]
@@ -131,8 +133,8 @@ def test_bajfinance_yahoo_split_event_omits_the_bonus():
 
     Yahoo's Close is still continuous across the date (see the no-jump test), so the
     price history is adjusted by the full factor while the event understates it.
-    Multiplying Yahoo's split ratios to rebuild the as-traded close is therefore
-    wrong for this stock by a factor of 5; reconciliation must use NSE actions.
+    Multiplying Yahoo's raw split ratios to rebuild the as-traded close is therefore
+    wrong for this stock by a factor of 5. The adapter corrects it (next test).
     """
     events = json.loads((REAL / "yahoo" / "split_events_2022-2026.json").read_text())["BAJFINANCE.NS"]
     yahoo_factor = 1.0
@@ -140,6 +142,35 @@ def test_bajfinance_yahoo_split_event_omits_the_bonus():
         yahoo_factor *= e["numerator"] / e["denominator"]
     assert yahoo_factor == 2.0
     assert announced_factor_after("BAJFINANCE", "2025-06-13") == 10.0
+
+
+BAJFINANCE_CASE = next(c for c in CASES if c[0] == "BAJFINANCE")
+BAJFINANCE_BHAVCOPY_CLOSE_2025_06_13 = 9331.00  # NSE UDiFF bhavcopy, EQ series, as traded
+
+
+def test_bajfinance_as_traded_close_rebuilt_from_corrected_ratio(monkeypatch, tmp_path, store):
+    """Regression: Yahoo close x adapter split factor must equal the NSE as-traded close.
+
+    With Yahoo's raw 2:1 this gave 1866.20 against 9331.00 (5x off) and a false
+    source_mismatch hold. The corrected factor 10 gives 9331.00.
+    """
+    parsed = _parsed(monkeypatch, tmp_path, store, BAJFINANCE_CASE)
+    assert parsed.flags["action_corrections"] == [
+        {"symbol": "BAJFINANCE.NS", "ex_date": "2025-06-16", "source_ratio": 2.0, "ratio": 10.0}]
+    assert parsed.flags["stale_corrections"] == []
+    actions = parsed.actions.assign(instrument_id=1)
+    factor = as_traded_factor(actions, 1, "2025-06-13")
+    assert factor == 10.0
+    close = parsed.prices.set_index("trade_date").loc["2025-06-13", "close_source"]
+    assert close * factor == pytest.approx(BAJFINANCE_BHAVCOPY_CLOSE_2025_06_13, rel=0.005)
+    # on and after the ex-date Yahoo's close is already as-traded
+    assert as_traded_factor(actions, 1, "2025-06-16") == 1.0
+
+
+@pytest.mark.parametrize("case", [c for c in CASES if c[0] != "BAJFINANCE"], ids=lambda c: c[0])
+def test_correct_yahoo_events_are_not_corrected(monkeypatch, tmp_path, store, case):
+    parsed = _parsed(monkeypatch, tmp_path, store, case)
+    assert parsed.flags["action_corrections"] == []
 
 
 # ---- symbol change -------------------------------------------------------------------
